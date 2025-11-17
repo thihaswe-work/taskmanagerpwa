@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Task Manager PWA</title>
+    <!-- Manifest for PWA features -->
+    <link rel="manifest" href="manifest.json" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        font-family: "Inter", sans-serif;
+        background-color: #f3f4f6;
+        transition: background-color 0.3s;
+      }
+
+      .container {
+        max-width: 900px;
+      }
+
+      .task-card {
+        background-color: #ffffff;
+        border-radius: 12px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        transition: transform 0.2s, box-shadow 0.2s;
+      }
+
+      .task-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 8px rgba(0, 0, 0, 0.15);
+      }
+
+      .completed {
+        text-decoration: line-through;
+        color: #9ca3af;
+      }
+
+      .btn {
+        transition: transform 0.1s, box-shadow 0.1s;
+      }
+
+      .btn:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      }
+
+      .btn-primary:hover {
+        background-color: #1d4ed8;
+      }
+
+      .btn-delete:hover {
+        background-color: #dc2626;
+      }
+
+      .modal {
+        background-color: rgba(0, 0, 0, 0.5);
+      }
+
+      .modal-content {
+        background-color: #fff;
+        border-radius: 12px;
+        box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+      }
+
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      .animate-fadeIn {
+        animation: fadeIn 0.5s ease-in-out;
+      }
+    </style>
+  </head>
+  <body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+    <!-- Main Container -->
+    <div
+      class="container mx-auto p-6 bg-white rounded-2xl shadow-xl flex flex-col md:flex-row gap-8 animate-fadeIn"
+    >
+      <!-- Status and User Info -->
+      <div
+        class="md:w-1/3 p-4 bg-gray-50 rounded-lg shadow-inner flex flex-col items-center justify-center text-center space-y-4"
+      >
+        <h2 class="text-xl font-semibold text-gray-800">Status & User Info</h2>
+        <p class="text-sm text-gray-500">
+          Your tasks are saved locally and sync with the cloud when online.
+        </p>
+        <div id="user-info" class="text-xs text-gray-400">
+          <p>App ID: <span id="app-id"></span></p>
+          <p>User ID: <span id="user-id"></span></p>
+        </div>
+        <!-- Online/Offline status display -->
+        <div
+          id="sync-status"
+          class="text-sm font-medium p-2 rounded-lg text-white"
+        ></div>
+        <button
+          id="clear-data-btn"
+          class="bg-red-500 text-white font-semibold py-2 px-4 rounded-lg shadow-md hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-opacity-50"
+        >
+          Clear All Tasks
+        </button>
+      </div>
+
+      <!-- Task Manager Section -->
+      <div class="md:w-2/3 flex flex-col">
+        <h1 class="text-4xl font-extrabold text-gray-900 mb-6 text-center">
+          Task Manager
+        </h1>
+
+        <!-- Add Task Form -->
+        <div class="mb-6 flex flex-col md:flex-row gap-2">
+          <input
+            type="text"
+            id="new-task-input"
+            class="flex-grow p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            placeholder="What needs to be done?"
+            disabled
+          />
+          <button
+            id="add-task-btn"
+            class="btn btn-primary bg-blue-600 text-white font-semibold py-3 px-6 rounded-lg shadow-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50 md:w-auto"
+            disabled
+          >
+            Add Task
+          </button>
+        </div>
+
+        <!-- Task List -->
+        <div id="task-list" class="space-y-4 flex-grow">
+          <!-- Task items will be inserted here by JavaScript -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Custom Modal for Confirmation -->
+    <div
+      id="confirm-modal"
+      class="modal fixed inset-0 flex items-center justify-center hidden z-50"
+    >
+      <div class="modal-content p-8 max-w-sm w-full text-center">
+        <h3 class="text-2xl font-bold text-gray-800 mb-4">Are you sure?</h3>
+        <p class="text-gray-600 mb-6">This action cannot be undone.</p>
+        <div class="flex justify-center gap-4">
+          <button
+            id="confirm-yes"
+            class="btn bg-red-600 text-white py-2 px-6 rounded-lg font-semibold hover:bg-red-700"
+          >
+            Yes, clear all
+          </button>
+          <button
+            id="confirm-no"
+            class="btn bg-gray-200 text-gray-800 py-2 px-6 rounded-lg font-semibold hover:bg-gray-300"
+          >
+            No, cancel
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Loading and Message Modal -->
+    <div
+      id="message-modal"
+      class="modal fixed inset-0 flex items-center justify-center hidden z-50"
+    >
+      <div class="modal-content p-8 max-w-sm w-full text-center">
+        <p id="modal-text" class="text-gray-800 text-lg font-medium"></p>
+      </div>
+    </div>
+
+    <!-- Firebase and Local Storage Logic -->
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+      import {
+        getAuth,
+        signInAnonymously,
+        signInWithCustomToken,
+        onAuthStateChanged,
+      } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+      import {
+        getFirestore,
+        collection,
+        onSnapshot,
+        addDoc,
+        updateDoc,
+        doc,
+        deleteDoc,
+        getDocs,
+        query,
+        where,
+        getDoc,
+      } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+      import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+      // Firestore and Auth
+      setLogLevel("debug");
+      const appId =
+        typeof __app_id !== "undefined" ? __app_id : "default-app-id";
+      const firebaseConfig = JSON.parse(
+        typeof __firebase_config !== "undefined" ? __firebase_config : "{}"
+      );
+      const initialAuthToken =
+        typeof __initial_auth_token !== "undefined"
+          ? __initial_auth_token
+          : null;
+
+      let app, db, auth;
+      let userId = null;
+      let unsubscribe = null;
+      let firebaseReady = false;
+
+      const taskInput = document.getElementById("new-task-input");
+      const addTaskBtn = document.getElementById("add-task-btn");
+      const taskList = document.getElementById("task-list");
+      const userIdSpan = document.getElementById("user-id");
+      const appIdSpan = document.getElementById("app-id");
+      const clearDataBtn = document.getElementById("clear-data-btn");
+      const confirmModal = document.getElementById("confirm-modal");
+      const confirmYesBtn = document.getElementById("confirm-yes");
+      const confirmNoBtn = document.getElementById("confirm-no");
+      const messageModal = document.getElementById("message-modal");
+      const modalText = document.getElementById("modal-text");
+      const syncStatusEl = document.getElementById("sync-status");
+
+      function showModal(message) {
+        modalText.textContent = message;
+        messageModal.classList.remove("hidden");
+        setTimeout(() => {
+          messageModal.classList.add("hidden");
+        }, 3000);
+      }
+
+      function createModalConfirmation(onConfirm) {
+        confirmModal.classList.remove("hidden");
+
+        const handleYes = () => {
+          onConfirm(true);
+          confirmModal.classList.add("hidden");
+          confirmYesBtn.removeEventListener("click", handleYes);
+          confirmNoBtn.removeEventListener("click", handleNo);
+        };
+
+        const handleNo = () => {
+          onConfirm(false);
+          confirmModal.classList.add("hidden");
+          confirmYesBtn.removeEventListener("click", handleYes);
+          confirmNoBtn.removeEventListener("click", handleNo);
+        };
+
+        confirmYesBtn.addEventListener("click", handleYes);
+        confirmNoBtn.addEventListener("click", handleNo);
+      }
+
+      // Service Worker registration
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker
+            .register("sw.js")
+            .then((registration) => {
+              console.log(
+                "Service Worker registered with scope:",
+                registration.scope
+              );
+            })
+            .catch((err) => {
+              console.error("Service Worker registration failed:", err);
+            });
+        });
+      }
+
+      function updateSyncStatus(isOnline) {
+        if (isOnline) {
+          syncStatusEl.textContent = "Online";
+          syncStatusEl.className =
+            "bg-green-500 text-sm font-medium p-2 rounded-lg text-white";
+        } else {
+          syncStatusEl.textContent = "Offline";
+          syncStatusEl.className =
+            "bg-red-500 text-sm font-medium p-2 rounded-lg text-white";
+        }
+      }
+
+      // Set initial status to Offline
+      updateSyncStatus(false);
+
+      // --- Local Storage Functions ---
+      function getTasksFromLocal() {
+        const tasks = JSON.parse(localStorage.getItem("tasks")) || [];
+        return tasks.sort((a, b) => a.createdAt - b.createdAt);
+      }
+
+      function saveTasksToLocal(tasks) {
+        localStorage.setItem("tasks", JSON.stringify(tasks));
+      }
+
+      // Render tasks from a given array
+      function renderTasks(tasks) {
+        taskList.innerHTML = "";
+        tasks.forEach((task) => {
+          const taskItem = document.createElement("div");
+          taskItem.className = `task-card p-4 flex items-center justify-between shadow-sm border border-gray-200`;
+
+          const taskContent = document.createElement("span");
+          taskContent.textContent = task.text;
+          taskContent.classList.add("text-gray-800", "flex-grow");
+          if (task.completed) {
+            taskContent.classList.add("completed");
+          }
+
+          const actionsContainer = document.createElement("div");
+          actionsContainer.className = "flex items-center space-x-2 ml-4";
+
+          const toggleBtn = document.createElement("button");
+          toggleBtn.textContent = "✔️";
+          toggleBtn.className =
+            "text-xl hover:text-green-600 transition-colors p-2 rounded-full";
+          toggleBtn.onclick = () =>
+            toggleTaskCompletion(task.id, !task.completed);
+
+          const deleteBtn = document.createElement("button");
+          deleteBtn.textContent = "✖️";
+          deleteBtn.className =
+            "text-xl text-red-500 hover:text-red-700 transition-colors p-2 rounded-full";
+          deleteBtn.onclick = () => deleteTask(task.id);
+
+          actionsContainer.append(toggleBtn, deleteBtn);
+          taskItem.append(taskContent, actionsContainer);
+          taskList.appendChild(taskItem);
+        });
+      }
+
+      async function syncLocalToFirebase(localTasks) {
+        if (!firebaseReady) return;
+        const tasksRef = collection(
+          db,
+          "artifacts",
+          appId,
+          "users",
+          userId,
+          "tasks"
+        );
+        const firebaseTasksSnapshot = await getDocs(tasksRef);
+        const firebaseTaskIds = new Set(
+          firebaseTasksSnapshot.docs.map((doc) => doc.data().localId)
+        );
+
+        // Upload new local tasks to Firebase
+        for (const task of localTasks) {
+          if (!firebaseTaskIds.has(task.id)) {
+            await addDoc(tasksRef, {
+              localId: task.id,
+              text: task.text,
+              completed: task.completed,
+              createdAt: task.createdAt,
+            });
+          }
+        }
+      }
+
+      async function addTask() {
+        const text = taskInput.value.trim();
+        if (text === "") {
+          showModal("Please enter a task.");
+          return;
+        }
+        const newTask = {
+          id: Date.now(),
+          text: text,
+          completed: false,
+          createdAt: Date.now(),
+        };
+
+        // Add to local storage first
+        const localTasks = getTasksFromLocal();
+        localTasks.push(newTask);
+        saveTasksToLocal(localTasks);
+        renderTasks(localTasks);
+        showModal("Task added locally!");
+
+        // Then attempt to sync with Firebase if online
+        if (firebaseReady) {
+          try {
+            await addDoc(
+              collection(db, "artifacts", appId, "users", userId, "tasks"),
+              {
+                localId: newTask.id,
+                text: newTask.text,
+                completed: newTask.completed,
+                createdAt: newTask.createdAt,
+              }
+            );
+            taskInput.value = "";
+            showModal("Task synced to cloud!");
+          } catch (e) {
+            console.error("Error syncing task to cloud:", e);
+            showModal("Task saved locally, but failed to sync with cloud.");
+          }
+        }
+      }
+
+      async function toggleTaskCompletion(taskId, completed) {
+        // Update local storage first
+        const localTasks = getTasksFromLocal();
+        const taskIndex = localTasks.findIndex((task) => task.id === taskId);
+        if (taskIndex !== -1) {
+          localTasks[taskIndex].completed = completed;
+          saveTasksToLocal(localTasks);
+          renderTasks(localTasks);
+          showModal("Task updated locally!");
+        }
+
+        // Then attempt to update Firebase
+        if (firebaseReady) {
+          try {
+            const q = query(
+              collection(db, "artifacts", appId, "users", userId, "tasks"),
+              where("localId", "==", taskId)
+            );
+            const querySnapshot = await getDocs(q);
+            if (!querySnapshot.empty) {
+              const docRef = doc(
+                db,
+                "artifacts",
+                appId,
+                "users",
+                userId,
+                "tasks",
+                querySnapshot.docs[0].id
+              );
+              await updateDoc(docRef, { completed: completed });
+            }
+            showModal("Task synced to cloud!");
+          } catch (e) {
+            console.error("Error updating document in cloud:", e);
+            showModal("Task updated locally, but failed to sync with cloud.");
+          }
+        }
+      }
+
+      async function deleteTask(taskId) {
+        // Update local storage first
+        const localTasks = getTasksFromLocal();
+        const filteredTasks = localTasks.filter((task) => task.id !== taskId);
+        saveTasksToLocal(filteredTasks);
+        renderTasks(filteredTasks);
+        showModal("Task deleted locally!");
+
+        // Then attempt to delete from Firebase
+        if (firebaseReady) {
+          try {
+            const q = query(
+              collection(db, "artifacts", appId, "users", userId, "tasks"),
+              where("localId", "==", taskId)
+            );
+            const querySnapshot = await getDocs(q);
+            if (!querySnapshot.empty) {
+              const docRef = doc(
+                db,
+                "artifacts",
+                appId,
+                "users",
+                userId,
+                "tasks",
+                querySnapshot.docs[0].id
+              );
+              await deleteDoc(docRef);
+            }
+            showModal("Task deleted from cloud!");
+          } catch (e) {
+            console.error("Error deleting document from cloud:", e);
+            showModal("Task deleted locally, but failed to sync with cloud.");
+          }
+        }
+      }
+
+      async function clearAllTasks() {
+        createModalConfirmation(async (confirmed) => {
+          if (confirmed) {
+            // Clear local storage first
+            localStorage.removeItem("tasks");
+            renderTasks([]);
+            showModal("All tasks cleared locally!");
+
+            // Then clear Firebase
+            if (firebaseReady) {
+              try {
+                const q = collection(
+                  db,
+                  "artifacts",
+                  appId,
+                  "users",
+                  userId,
+                  "tasks"
+                );
+                const snapshot = await getDocs(q);
+                if (!snapshot.empty) {
+                  const deletePromises = snapshot.docs.map((d) =>
+                    deleteDoc(
+                      doc(
+                        db,
+                        "artifacts",
+                        appId,
+                        "users",
+                        userId,
+                        "tasks",
+                        d.id
+                      )
+                    )
+                  );
+                  await Promise.all(deletePromises);
+                }
+                showModal("All tasks cleared from cloud!");
+              } catch (e) {
+                console.error("Error clearing tasks from cloud:", e);
+                showModal("Failed to clear tasks from cloud.");
+              }
+            }
+          }
+        });
+      }
+
+      addTaskBtn.addEventListener("click", addTask);
+      taskInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          addTask();
+        }
+      });
+      clearDataBtn.addEventListener("click", clearAllTasks);
+
+      // Initial render from local storage on page load
+      renderTasks(getTasksFromLocal());
+
+      // Initialize Firebase and set up listener once ready
+      if (Object.keys(firebaseConfig).length > 0) {
+        app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        onAuthStateChanged(auth, async (user) => {
+          if (user) {
+            userId = user.uid;
+            firebaseReady = true;
+            userIdSpan.textContent = userId;
+            appIdSpan.textContent = appId;
+            updateSyncStatus(true); // Update status to Online
+
+            // Enable task input and button once authenticated
+            taskInput.disabled = false;
+            addTaskBtn.disabled = false;
+
+            // Sync local data to Firebase on auth state change
+            await syncLocalToFirebase(getTasksFromLocal());
+
+            // Start real-time listener for Firebase
+            const tasksCol = collection(
+              db,
+              "artifacts",
+              appId,
+              "users",
+              userId,
+              "tasks"
+            );
+            unsubscribe = onSnapshot(
+              tasksCol,
+              (snapshot) => {
+                const tasks = [];
+                snapshot.forEach((doc) => {
+                  tasks.push({ id: doc.id, ...doc.data() });
+                });
+                // Update local storage with Firebase data
+                saveTasksToLocal(tasks);
+                renderTasks(tasks);
+              },
+              (error) => {
+                console.error("Error listening to tasks:", error);
+              }
+            );
+          } else {
+            firebaseReady = false;
+            updateSyncStatus(false); // Revert status to Offline
+            try {
+              if (initialAuthToken) {
+                await signInWithCustomToken(auth, initialAuthToken);
+              } else {
+                await signInAnonymously(auth);
+              }
+            } catch (error) {
+              console.error("Firebase Auth Error:", error);
+            }
+          }
+        });
+
+        window.addEventListener("beforeunload", () => {
+          if (unsubscribe) {
+            unsubscribe();
+          }
+        });
+      } else {
+        // Fallback for when Firebase config is not available
+        console.warn(
+          "Firebase configuration is missing. The app will operate in offline-only mode."
+        );
+        taskInput.disabled = false;
+        addTaskBtn.disabled = false;
+      }
+    </script>
+  </body>
+</html>
